@@ -1,0 +1,66 @@
+name: Daily tweet
+
+on:
+  schedule:
+    # 13:23 every day. Change the time or timezone here.
+    - cron: "23 13 * * *"
+      timezone: "UTC"
+  workflow_dispatch:
+    inputs:
+      live:
+        description: Post to X (leave unticked to only see a draft)
+        type: boolean
+        default: false
+      text:
+        description: Your own tweet (leave empty to have one written)
+        type: string
+        default: ""
+
+permissions:
+  contents: write # saves the tweet history
+
+concurrency:
+  group: daily-tweet
+
+jobs:
+  tweet:
+    # Scheduled runs stay off until the repository variable TWEETS_LIVE is "true".
+    if: github.event_name == 'workflow_dispatch' || vars.TWEETS_LIVE == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # A re-run must see history saved since the original run.
+          ref: ${{ github.ref_name }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: pip install -r daily_tweet/requirements.txt
+      - name: Write and post the tweet
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          X_API_KEY: ${{ secrets.X_API_KEY }}
+          X_API_SECRET: ${{ secrets.X_API_SECRET }}
+          X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
+          X_ACCESS_TOKEN_SECRET: ${{ secrets.X_ACCESS_TOKEN_SECRET }}
+          LIVE: ${{ github.event_name == 'schedule' || inputs.live }}
+          TEXT: ${{ inputs.text }}
+        run: |
+          if [ "$LIVE" = "true" ]; then
+            python -m daily_tweet.main --live --text="$TEXT"
+          else
+            python -m daily_tweet.main --text="$TEXT"
+          fi
+      - name: Save the history
+        run: |
+          if git diff --quiet -- daily_tweet/history.json; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Record daily tweet" -- daily_tweet/history.json
+          for i in 1 2 3; do
+            git push && exit 0
+            sleep 5
+            git pull --rebase
+          done
+          exit 1
