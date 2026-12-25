@@ -2,6 +2,7 @@
 
     python -m daily_tweet.main           # draft only, posts nothing
     python -m daily_tweet.main --live    # draft and post
+    python -m daily_tweet.main --live --text "hi"   # post your own words
 """
 
 import argparse
@@ -233,12 +234,27 @@ def run(live):
     report(f"Posted: https://x.com/i/status/{tweet_id}\n\n{details}")
 
 
+def run_own_text(text, live):
+    """Post the user's own words. Not saved, so the daily tweet still goes out."""
+    if tweet_length(text) > MAX_LENGTH:
+        raise TweetError(f"The tweet is {tweet_length(text)} characters; the limit is {MAX_LENGTH}.")
+    if not live:
+        report(f"DRAFT ONLY, not posted\n\n{text}")
+        return
+    tweet_id = post_tweet(x_session(), text)
+    report(f"Posted: https://x.com/i/status/{tweet_id}\n\n{text}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--live", action="store_true", help="post the tweet to X")
+    parser.add_argument("--text", default="", help="post this instead of writing a tweet")
     args = parser.parse_args()
     try:
-        run(args.live)
+        if args.text.strip():
+            run_own_text(args.text.strip(), args.live)
+        else:
+            run(args.live)
     except TweetError as error:
         sys.exit(f"Error: {error}")
 

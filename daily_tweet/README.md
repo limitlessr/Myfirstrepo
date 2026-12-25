@@ -21,7 +21,8 @@ it, and posts it to X. It runs from `.github/workflows/daily-tweet.yml`.
 4. The workflow file must be on the default branch: GitHub only runs schedules
    from there.
 5. Open Actions > Daily tweet > Run workflow. Leave the box unticked to see a
-   draft; tick it to post for real.
+   draft; tick it to post for real. To post your own words, such as a test
+   tweet, fill in the text box as well; these are not saved in the history.
 6. When you are happy, add the repository **variable** `TWEETS_LIVE` = `true`.
    Daily posting starts. Any other value stops it.
 

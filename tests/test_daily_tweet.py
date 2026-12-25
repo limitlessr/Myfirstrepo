@@ -136,3 +136,16 @@ def test_missing_keys_named(monkeypatch):
         monkeypatch.delenv(key, raising=False)
     with pytest.raises(m.TweetError, match="X_API_KEY"):
         m.x_session()
+
+
+def test_own_text(setup, monkeypatch):
+    claude = setup.use()
+    monkeypatch.setattr("sys.argv", ["main", "--text=hi"])
+    m.main()
+    assert setup.x.posts == []
+    monkeypatch.setattr("sys.argv", ["main", "--live", "--text=hi"])
+    m.main()
+    assert setup.x.posts == [{"text": "hi"}]
+    assert claude.calls == [] and setup.history.read_text() == "[]"
+    with pytest.raises(m.TweetError):
+        m.run_own_text("a" * 281, live=True)

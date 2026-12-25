@@ -11,6 +11,10 @@ on:
         description: Post to X (leave unticked to only see a draft)
         type: boolean
         default: false
+      text:
+        description: Your own tweet (leave empty to have one written)
+        type: string
+        default: ""
 
 permissions:
   contents: write # saves the tweet history
@@ -41,11 +45,12 @@ jobs:
           X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
           X_ACCESS_TOKEN_SECRET: ${{ secrets.X_ACCESS_TOKEN_SECRET }}
           LIVE: ${{ github.event_name == 'schedule' || inputs.live }}
+          TEXT: ${{ inputs.text }}
         run: |
           if [ "$LIVE" = "true" ]; then
-            python -m daily_tweet.main --live
+            python -m daily_tweet.main --live --text="$TEXT"
           else
-            python -m daily_tweet.main
+            python -m daily_tweet.main --text="$TEXT"
           fi
       - name: Save the history
         run: |
