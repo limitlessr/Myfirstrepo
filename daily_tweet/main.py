@@ -23,17 +23,17 @@ HISTORY_FILE = HERE / "history.json"
 STYLE_FILE = HERE / "style.md"
 SPENDING_FILE = HERE / "spending.json"
 
-MODEL = "claude-opus-5-6"
+MODEL = "claude-sonnet-5-6"
 MAX_LENGTH = 280
 
 # Dollars a month for Claude and X together, unless TWEET_MONTHLY_BUDGET is set.
 DEFAULT_BUDGET = 10
 # Used to estimate spending: dollars per million tokens for MODEL, per web
 # search and per X post. Update them if MODEL or the prices change.
-PRICE_INPUT = 4.00
-PRICE_OUTPUT = 20.00
-PRICE_CACHE_WRITE = 5.00
-PRICE_CACHE_READ = 0.20
+PRICE_INPUT = 2.00
+PRICE_OUTPUT = 10.00
+PRICE_CACHE_WRITE = 2.50
+PRICE_CACHE_READ = 0.10
 PRICE_SEARCH = 0.01
 PRICE_POST = 0.015
 
