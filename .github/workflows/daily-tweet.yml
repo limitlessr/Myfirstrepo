@@ -45,13 +45,14 @@ jobs:
           X_REFRESH_TOKEN: ${{ secrets.X_REFRESH_TOKEN }}
           LIVE: ${{ github.event_name == 'schedule' || inputs.live }}
           TEXT: ${{ inputs.text }}
+          TWEET_MONTHLY_BUDGET: ${{ vars.TWEET_MONTHLY_BUDGET }}
         run: |
           if [ "$LIVE" = "true" ]; then
             python -m daily_tweet.main --live --text="$TEXT"
           else
             python -m daily_tweet.main --text="$TEXT"
           fi
-      - name: Save the history and X token
+      - name: Save the history, spending and X token
         # Even after a failure: X may already have replaced the old token.
         if: always()
         run: |
@@ -59,7 +60,7 @@ jobs:
           if git diff --cached --quiet; then exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Save tweet history and X token"
+          git commit -m "Save tweet history, spending and X token"
           for i in 1 2 3; do
             git push && exit 0
             sleep 5

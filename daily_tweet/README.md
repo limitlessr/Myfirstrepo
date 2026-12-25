@@ -52,6 +52,21 @@ earlier tweet, or cites a source that was not in the search results. After three
 rejections nothing is posted. These checks do not prove a tweet is true, so
 look over what gets posted.
 
+## Budget
+
+The bot tweets daily until its estimated Claude and X spending for the month
+reaches the budget, then stops until the next month (UTC). The budget is $10
+unless you set the repository variable `TWEET_MONTHLY_BUDGET`, for example to
+`5`. Draft runs and your own tweets count too. Spending is kept in
+`spending.json` and shown in every run.
+
+The budget is checked before each draft, and a draft already under way
+finishes, so a month can end slightly above it. The figures are estimates from
+list prices. For a hard limit, turn off auto-recharge in the Claude and X
+consoles.
+
+## One tweet a day
+
 Only one live post is made per UTC day. If a run posts but fails to save
 `history.json`, add that tweet by hand before running again.
 

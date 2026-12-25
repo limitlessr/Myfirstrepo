@@ -21,9 +21,22 @@ from daily_tweet.x_client import TweetError, log_in, post_tweet
 HERE = Path(__file__).parent
 HISTORY_FILE = HERE / "history.json"
 STYLE_FILE = HERE / "style.md"
+SPENDING_FILE = HERE / "spending.json"
 
 MODEL = "claude-opus-5-6"
 MAX_LENGTH = 280
+
+# Dollars a month for Claude and X together, unless TWEET_MONTHLY_BUDGET is set.
+DEFAULT_BUDGET = 10
+# Used to estimate spending: dollars per million tokens for MODEL, per web
+# search and per X post. Update them if MODEL or the prices change.
+PRICE_INPUT = 4.00
+PRICE_OUTPUT = 20.00
+PRICE_CACHE_WRITE = 5.00
+PRICE_CACHE_READ = 0.20
+PRICE_SEARCH = 0.01
+PRICE_POST = 0.015
+
 MAX_ATTEMPTS = 3
 MAX_RESUMES = 5
 RECENT = 30
@@ -110,7 +123,55 @@ def find_problem(draft, history, found_urls):
     return None
 
 
-def ask_claude(client, prompt):
+class Budget:
+    """Estimated spending this month, in dollars, saved in spending.json."""
+
+    def __init__(self, month):
+        self.month = month
+        setting = os.environ.get("TWEET_MONTHLY_BUDGET", "").strip().lstrip("$")
+        try:
+            self.limit = float(setting or DEFAULT_BUDGET)
+        except ValueError:
+            raise TweetError(f"TWEET_MONTHLY_BUDGET must be a number, not {setting!r}.") from None
+        self.months = json.loads(SPENDING_FILE.read_text(encoding="utf-8"))
+        self.run = 0.0
+
+    @property
+    def spent(self):
+        return self.months.get(self.month, 0.0)
+
+    def check(self):
+        # "not <" also stops on a limit of "nan".
+        if not self.spent < self.limit:
+            raise TweetError(
+                f"The monthly budget is used up (${self.spent:.2f} of ${self.limit:.2f}). "
+                "Nothing was posted. Tweets start again next month, or when you raise "
+                "TWEET_MONTHLY_BUDGET."
+            )
+
+    def add(self, dollars):
+        self.run += dollars
+        self.months[self.month] = round(self.spent + dollars, 6)
+        SPENDING_FILE.write_text(json.dumps(self.months, indent=2) + "\n", encoding="utf-8")
+
+    def add_claude(self, usage):
+        tokens = (
+            usage.input_tokens * PRICE_INPUT
+            + usage.output_tokens * PRICE_OUTPUT
+            + (usage.cache_creation_input_tokens or 0) * PRICE_CACHE_WRITE
+            + (usage.cache_read_input_tokens or 0) * PRICE_CACHE_READ
+        )
+        searches = usage.server_tool_use.web_search_requests if usage.server_tool_use else 0
+        self.add(tokens / 1_000_000 + searches * PRICE_SEARCH)
+
+    def __str__(self):
+        return (
+            f"Estimated cost of this run: ${self.run:.3f}. "
+            f"This month: ${self.spent:.2f} of ${self.limit:.2f}."
+        )
+
+
+def ask_claude(client, prompt, budget):
     """Return (draft, URLs that web search returned)."""
     messages = [{"role": "user", "content": prompt}]
     found_urls = set()
@@ -138,6 +199,7 @@ def ask_claude(client, prompt):
             fallbacks="default",
             **extra,
         )
+        budget.add_claude(response.usage)
         for block in response.content:
             # A failed search has a single error object here instead of a list.
             if block.type == "web_search_tool_result" and isinstance(block.content, list):
@@ -156,7 +218,7 @@ def ask_claude(client, prompt):
     return json.loads(texts[-1]), found_urls
 
 
-def write_tweet(client, history, now):
+def write_tweet(client, history, now, budget):
     recent = "\n".join(f"- {t['topic']}: {t['tweet']}" for t in history[-RECENT:]) or "(none yet)"
     prompt = (
         f"Today is {now:%A, %d %B %Y}.\n"
@@ -165,7 +227,8 @@ def write_tweet(client, history, now):
     )
     rejected = ""
     for attempt in range(1, MAX_ATTEMPTS + 1):
-        draft, found_urls = ask_claude(client, prompt + rejected)
+        budget.check()
+        draft, found_urls = ask_claude(client, prompt + rejected, budget)
         problem = find_problem(draft, history, found_urls)
         if problem is None:
             return draft
@@ -182,8 +245,7 @@ def report(message):
             f.write(message + "\n")
 
 
-def run(live):
-    now = datetime.now(timezone.utc)
+def run(live, now, budget):
     today = now.date().isoformat()
     history = json.loads(HISTORY_FILE.read_text(encoding="utf-8"))
 
@@ -191,9 +253,10 @@ def run(live):
         report("Already posted today, so nothing to do.")
         return
 
+    budget.check()
     # Check the X login before paying for a draft.
     access_token = log_in() if live else None
-    draft = write_tweet(anthropic.Anthropic(), history, now)
+    draft = write_tweet(anthropic.Anthropic(), history, now, budget)
     details = f"{draft['tweet']}\n\nSource: {draft['source_url']}"
 
     if not live:
@@ -201,6 +264,7 @@ def run(live):
         return
 
     tweet_id = post_tweet(access_token, draft["tweet"])
+    budget.add(PRICE_POST)
     history.append({"date": today, "id": tweet_id, **draft})
     HISTORY_FILE.write_text(
         json.dumps(history, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
@@ -208,14 +272,16 @@ def run(live):
     report(f"Posted: https://x.com/i/status/{tweet_id}\n\n{details}")
 
 
-def run_own_text(text, live):
+def run_own_text(text, live, budget):
     """Post the user's own words. Not saved, so the daily tweet still goes out."""
     if tweet_length(text) > MAX_LENGTH:
         raise TweetError(f"The tweet is {tweet_length(text)} characters; the limit is {MAX_LENGTH}.")
     if not live:
         report(f"DRAFT ONLY, not posted\n\n{text}")
         return
+    budget.check()
     tweet_id = post_tweet(log_in(), text)
+    budget.add(PRICE_POST)
     report(f"Posted: https://x.com/i/status/{tweet_id}\n\n{text}")
 
 
@@ -224,11 +290,16 @@ def main():
     parser.add_argument("--live", action="store_true", help="post the tweet to X")
     parser.add_argument("--text", default="", help="post this instead of writing a tweet")
     args = parser.parse_args()
+    now = datetime.now(timezone.utc)
     try:
-        if args.text.strip():
-            run_own_text(args.text.strip(), args.live)
-        else:
-            run(args.live)
+        budget = Budget(f"{now:%Y-%m}")
+        try:
+            if args.text.strip():
+                run_own_text(args.text.strip(), args.live, budget)
+            else:
+                run(args.live, now, budget)
+        finally:
+            report(f"\n{budget}")
     except TweetError as error:
         sys.exit(f"Error: {error}")
 
