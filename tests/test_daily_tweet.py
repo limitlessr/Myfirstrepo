@@ -11,8 +11,16 @@ URL = "https://example.com/a"
 GOOD = {"tweet": "Agents fail most often at the handoff between tools.", "topic": "handoffs", "source_url": URL}
 
 
-def reply(draft=GOOD, stop="end_turn", container=None):
+def usage(output=1000, searches=2):
     return NS(
+        input_tokens=10_000, output_tokens=output, cache_creation_input_tokens=0,
+        cache_read_input_tokens=None, server_tool_use=NS(web_search_requests=searches),
+    )
+
+
+def reply(draft=GOOD, stop="end_turn", container=None, used=None):
+    return NS(
+        usage=used or usage(),
         stop_reason=stop,
         container=container,
         content=[
@@ -202,3 +210,27 @@ def test_own_text(setup, monkeypatch):
     assert claude.calls == [] and setup.history.read_text() == "[]"
     with pytest.raises(m.TweetError):
         m.run_own_text("a" * 281, live=True)
+
+
+def test_cost_estimate():
+    spend = m.Spend()
+    spend.add(usage())  # $0.04 input + $0.02 output + $0.02 searches
+    assert spend.dollars == pytest.approx(0.08)
+    spend.add(NS(input_tokens=0, output_tokens=0, cache_creation_input_tokens=None,
+                 cache_read_input_tokens=1_000_000, server_tool_use=None))
+    assert spend.dollars == pytest.approx(0.28)
+
+
+def test_cost_cap_stops_new_drafts(setup, capsys):
+    bad = reply({**GOOD, "tweet": "a" * 300}, used=usage(output=30_000))
+    claude = setup.use(bad, reply())
+    with pytest.raises(m.TweetError, match="cost cap"):
+        m.run(live=True)
+    assert len(claude.calls) == 1 and setup.x.posts == []
+    assert "Estimated Claude cost: $0.660" in capsys.readouterr().out
+
+
+def test_good_draft_over_the_cap_is_still_posted(setup):
+    setup.use(reply(used=usage(output=30_000)))
+    m.run(live=True)
+    assert len(setup.x.posts) == 1

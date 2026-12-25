@@ -24,6 +24,17 @@ STYLE_FILE = HERE / "style.md"
 
 MODEL = "claude-opus-5-6"
 MAX_LENGTH = 280
+
+# No new draft is started once a run has cost this much. The prices are dollars
+# per million tokens for MODEL, and dollars per web search. Update them if
+# MODEL or Claude's prices change.
+MAX_COST = 0.50
+PRICE_INPUT = 4.00
+PRICE_OUTPUT = 20.00
+PRICE_CACHE_WRITE = 5.00
+PRICE_CACHE_READ = 0.20
+PRICE_SEARCH = 0.01
+
 MAX_ATTEMPTS = 3
 MAX_RESUMES = 5
 RECENT = 30
@@ -110,7 +121,27 @@ def find_problem(draft, history, found_urls):
     return None
 
 
-def ask_claude(client, prompt):
+class Spend:
+    """Estimated Claude cost of this run, in dollars."""
+
+    def __init__(self):
+        self.dollars = 0.0
+
+    def add(self, usage):
+        tokens = (
+            usage.input_tokens * PRICE_INPUT
+            + usage.output_tokens * PRICE_OUTPUT
+            + (usage.cache_creation_input_tokens or 0) * PRICE_CACHE_WRITE
+            + (usage.cache_read_input_tokens or 0) * PRICE_CACHE_READ
+        )
+        searches = usage.server_tool_use.web_search_requests if usage.server_tool_use else 0
+        self.dollars += tokens / 1_000_000 + searches * PRICE_SEARCH
+
+    def __str__(self):
+        return f"Estimated Claude cost: ${self.dollars:.3f}"
+
+
+def ask_claude(client, prompt, spend):
     """Return (draft, URLs that web search returned)."""
     messages = [{"role": "user", "content": prompt}]
     found_urls = set()
@@ -138,6 +169,7 @@ def ask_claude(client, prompt):
             fallbacks="default",
             **extra,
         )
+        spend.add(response.usage)
         for block in response.content:
             # A failed search has a single error object here instead of a list.
             if block.type == "web_search_tool_result" and isinstance(block.content, list):
@@ -156,7 +188,7 @@ def ask_claude(client, prompt):
     return json.loads(texts[-1]), found_urls
 
 
-def write_tweet(client, history, now):
+def write_tweet(client, history, now, spend):
     recent = "\n".join(f"- {t['topic']}: {t['tweet']}" for t in history[-RECENT:]) or "(none yet)"
     prompt = (
         f"Today is {now:%A, %d %B %Y}.\n"
@@ -165,7 +197,9 @@ def write_tweet(client, history, now):
     )
     rejected = ""
     for attempt in range(1, MAX_ATTEMPTS + 1):
-        draft, found_urls = ask_claude(client, prompt + rejected)
+        if spend.dollars >= MAX_COST:
+            raise TweetError(f"Reached the ${MAX_COST:.2f} cost cap without a usable draft. Nothing was posted.")
+        draft, found_urls = ask_claude(client, prompt + rejected, spend)
         problem = find_problem(draft, history, found_urls)
         if problem is None:
             return draft
@@ -193,7 +227,11 @@ def run(live):
 
     # Check the X login before paying for a draft.
     access_token = log_in() if live else None
-    draft = write_tweet(anthropic.Anthropic(), history, now)
+    spend = Spend()
+    try:
+        draft = write_tweet(anthropic.Anthropic(), history, now, spend)
+    finally:
+        report(f"{spend}\n")
     details = f"{draft['tweet']}\n\nSource: {draft['source_url']}"
 
     if not live:

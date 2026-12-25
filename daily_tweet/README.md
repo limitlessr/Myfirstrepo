@@ -52,6 +52,11 @@ earlier tweet, or cites a source that was not in the search results. After three
 rejections nothing is posted. These checks do not prove a tweet is true, so
 look over what gets posted.
 
+Each run shows its estimated Claude cost. Once a run reaches `MAX_COST` in
+`main.py` ($0.50), no new draft is started. A draft already under way finishes,
+so a run can end a little above the cap. Set spending limits in the Claude and X
+consoles too: the cap is per run and does not limit how many runs you start.
+
 Only one live post is made per UTC day. If a run posts but fails to save
 `history.json`, add that tweet by hand before running again.
 
