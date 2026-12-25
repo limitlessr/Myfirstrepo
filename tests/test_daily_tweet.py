@@ -228,10 +228,10 @@ def spent(setup):
 
 def test_spending_is_recorded(setup):
     setup.use(reply(), reply())
-    go(live=False)  # $0.04 input + $0.02 output + $0.02 searches
-    assert spent(setup) == pytest.approx(0.08)
+    go(live=False)  # $0.02 input + $0.01 output + $0.02 searches
+    assert spent(setup) == pytest.approx(0.05)
     go(live=True)
-    assert spent(setup) == pytest.approx(0.08 + 0.08 + 0.015)
+    assert spent(setup) == pytest.approx(0.05 + 0.05 + 0.015)
 
 
 def test_stops_only_when_budget_is_used_up(setup, monkeypatch):
