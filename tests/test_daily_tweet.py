@@ -5,6 +5,7 @@ from types import SimpleNamespace as NS
 import pytest
 
 from daily_tweet import main as m
+from daily_tweet import x_client
 
 URL = "https://example.com/a"
 GOOD = {"tweet": "Agents fail most often at the handoff between tools.", "topic": "handoffs", "source_url": URL}
@@ -33,12 +34,30 @@ class FakeClaude:
 
 
 class FakeX:
-    def __init__(self, status=201):
-        self.status, self.posts = status, []
+    """Stands in for X. Each refresh token works once, then is replaced."""
 
-    def post(self, url, json, timeout):
+    def __init__(self):
+        self.status, self.posts = 201, []
+        self.valid, self.count = "first", 0
+        self.scope = "tweet.read tweet.write users.read offline.access"
+
+    def __call__(self, url, timeout, auth=None, data=None, headers=None, json=None):
+        if url == x_client.TOKEN_URL:
+            assert auth == ("id", "secret") and data["grant_type"] == "refresh_token"
+            if data["refresh_token"] != self.valid:
+                return self.answer(400, {"error": "invalid_request"})
+            self.count += 1
+            self.valid = f"refresh{self.count}"
+            return self.answer(200, {
+                "access_token": f"access{self.count}", "refresh_token": self.valid, "scope": self.scope,
+            })
+        assert url == x_client.POST_URL and headers == {"Authorization": f"Bearer access{self.count}"}
         self.posts.append(json)
-        return NS(ok=self.status < 400, status_code=self.status, text="detail", json=lambda: {"data": {"id": "42"}})
+        return self.answer(self.status, {"data": {"id": "42"}})
+
+    @staticmethod
+    def answer(status, body):
+        return NS(ok=status < 400, status_code=status, text=str(body), json=lambda: body)
 
 
 @pytest.fixture
@@ -48,7 +67,10 @@ def setup(tmp_path, monkeypatch):
     monkeypatch.setattr(m, "HISTORY_FILE", history)
     monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
     x = FakeX()
-    monkeypatch.setattr(m, "x_session", lambda: x)
+    monkeypatch.setattr(x_client.requests, "post", x)
+    monkeypatch.setattr(x_client, "TOKEN_FILE", tmp_path / "token.enc")
+    for key, value in zip(x_client.X_KEYS, ("id", "secret", "first")):
+        monkeypatch.setenv(key, value)
 
     def use(*replies):
         claude = FakeClaude(*replies)
@@ -131,11 +153,42 @@ def test_unusable_reply_posts_nothing(setup, stop):
     assert setup.x.posts == []
 
 
-def test_missing_keys_named(monkeypatch):
-    for key in m.X_KEYS:
-        monkeypatch.delenv(key, raising=False)
-    with pytest.raises(m.TweetError, match="X_API_KEY"):
-        m.x_session()
+def test_missing_keys_named(setup, monkeypatch):
+    monkeypatch.setenv("X_CLIENT_ID", "")
+    with pytest.raises(m.TweetError, match="X_CLIENT_ID"):
+        x_client.log_in()
+
+
+def test_replaced_token_is_used_next_time_and_encrypted(setup):
+    assert [x_client.log_in() for _ in range(3)] == ["access1", "access2", "access3"]
+    assert b"refresh3" not in x_client.TOKEN_FILE.read_bytes()
+
+
+def test_new_secret_replaces_saved_token(setup, monkeypatch):
+    x_client.log_in()
+    setup.x.valid = "second"
+    monkeypatch.setenv("X_REFRESH_TOKEN", "second\n")
+    assert x_client.log_in() == "access2"
+    assert x_client.log_in() == "access3"
+
+
+def test_changed_client_secret_falls_back_to_secret_token(setup):
+    x_client._save_refresh_token("old secret", "first", "stale")
+    assert x_client.log_in() == "access1"
+
+
+def test_missing_scope_is_explained_and_token_kept(setup):
+    setup.x.scope = "tweet.read users.read offline.access"
+    with pytest.raises(m.TweetError, match="tweet.write"):
+        x_client.log_in()
+    assert x_client._load_refresh_token("secret", "first") == "refresh1"
+
+
+def test_refused_login(setup):
+    setup.x.valid = "other"
+    with pytest.raises(m.TweetError, match="refused the login"):
+        m.run(live=True)
+    assert setup.x.posts == []
 
 
 def test_own_text(setup, monkeypatch):
