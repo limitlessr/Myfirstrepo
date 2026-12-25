@@ -7,6 +7,7 @@ import pytest
 from daily_tweet import main as m
 from daily_tweet import x_client
 
+MONTH = f"{datetime.now(timezone.utc):%Y-%m}"
 URL = "https://example.com/a"
 GOOD = {"tweet": "Agents fail most often at the handoff between tools.", "topic": "handoffs", "source_url": URL}
 
@@ -28,6 +29,11 @@ def reply(draft=GOOD, stop="end_turn", container=None, used=None):
             NS(type="text", text=json.dumps(draft)),
         ],
     )
+
+
+def go(live):
+    now = datetime.now(timezone.utc)
+    m.run(live, now, m.Budget(MONTH))
 
 
 class FakeClaude:
@@ -72,7 +78,11 @@ class FakeX:
 def setup(tmp_path, monkeypatch):
     history = tmp_path / "history.json"
     history.write_text("[]")
+    spending = tmp_path / "spending.json"
+    spending.write_text("{}")
     monkeypatch.setattr(m, "HISTORY_FILE", history)
+    monkeypatch.setattr(m, "SPENDING_FILE", spending)
+    monkeypatch.delenv("TWEET_MONTHLY_BUDGET", raising=False)
     monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
     x = FakeX()
     monkeypatch.setattr(x_client.requests, "post", x)
@@ -85,7 +95,7 @@ def setup(tmp_path, monkeypatch):
         monkeypatch.setattr(m.anthropic, "Anthropic", lambda: claude)
         return claude
 
-    return NS(history=history, x=x, use=use)
+    return NS(history=history, spending=spending, x=x, use=use)
 
 
 @pytest.mark.parametrize("text, length", [("abc", 3), ("“hi” – ok", 9), ("日本", 4), ("🚀", 2)])
@@ -113,14 +123,14 @@ def test_good_draft_and_repeat():
 
 def test_draft_mode_posts_nothing(setup):
     setup.use(reply())
-    m.run(live=False)
+    go(live=False)
     assert setup.x.posts == [] and setup.history.read_text() == "[]"
 
 
 def test_live_posts_once_a_day(setup):
     claude = setup.use(reply())
-    m.run(live=True)
-    m.run(live=True)
+    go(live=True)
+    go(live=True)
     assert setup.x.posts == [{"text": GOOD["tweet"]}] and len(claude.calls) == 1
     saved = json.loads(setup.history.read_text())
     assert saved[0]["id"] == "42" and saved[0]["date"] == datetime.now(timezone.utc).date().isoformat()
@@ -130,26 +140,26 @@ def test_x_error_is_not_recorded(setup):
     setup.use(reply())
     setup.x.status = 403
     with pytest.raises(m.TweetError, match="Read and write"):
-        m.run(live=True)
+        go(live=True)
     assert setup.history.read_text() == "[]"
 
 
 def test_retries_with_reason_then_gives_up(setup):
     bad = reply({**GOOD, "tweet": "a" * 300})
     claude = setup.use(bad, reply())
-    m.run(live=True)
+    go(live=True)
     assert "300 characters" in claude.calls[1]["messages"][0]["content"]
     setup.history.write_text("[]")
     setup.x.posts.clear()
     setup.use(bad, bad, bad)
     with pytest.raises(m.TweetError):
-        m.run(live=True)
+        go(live=True)
     assert setup.x.posts == []
 
 
 def test_paused_turn_is_resumed(setup):
     claude = setup.use(reply(stop="pause_turn", container=NS(id="c1")), reply())
-    m.run(live=False)
+    go(live=False)
     assert claude.calls[1]["container"] == "c1" and claude.calls[1]["messages"][-1]["role"] == "assistant"
 
 
@@ -157,7 +167,7 @@ def test_paused_turn_is_resumed(setup):
 def test_unusable_reply_posts_nothing(setup, stop):
     setup.use(reply(stop=stop))
     with pytest.raises(m.TweetError):
-        m.run(live=True)
+        go(live=True)
     assert setup.x.posts == []
 
 
@@ -195,7 +205,7 @@ def test_missing_scope_is_explained_and_token_kept(setup):
 def test_refused_login(setup):
     setup.x.valid = "other"
     with pytest.raises(m.TweetError, match="refused the login"):
-        m.run(live=True)
+        go(live=True)
     assert setup.x.posts == []
 
 
@@ -209,28 +219,60 @@ def test_own_text(setup, monkeypatch):
     assert setup.x.posts == [{"text": "hi"}]
     assert claude.calls == [] and setup.history.read_text() == "[]"
     with pytest.raises(m.TweetError):
-        m.run_own_text("a" * 281, live=True)
+        m.run_own_text("a" * 281, True, m.Budget(MONTH))
 
 
-def test_cost_estimate():
-    spend = m.Spend()
-    spend.add(usage())  # $0.04 input + $0.02 output + $0.02 searches
-    assert spend.dollars == pytest.approx(0.08)
-    spend.add(NS(input_tokens=0, output_tokens=0, cache_creation_input_tokens=None,
-                 cache_read_input_tokens=1_000_000, server_tool_use=None))
-    assert spend.dollars == pytest.approx(0.28)
+def spent(setup):
+    return json.loads(setup.spending.read_text()).get(MONTH, 0)
 
 
-def test_cost_cap_stops_new_drafts(setup, capsys):
-    bad = reply({**GOOD, "tweet": "a" * 300}, used=usage(output=30_000))
-    claude = setup.use(bad, reply())
-    with pytest.raises(m.TweetError, match="cost cap"):
-        m.run(live=True)
-    assert len(claude.calls) == 1 and setup.x.posts == []
-    assert "Estimated Claude cost: $0.660" in capsys.readouterr().out
+def test_spending_is_recorded(setup):
+    setup.use(reply(), reply())
+    go(live=False)  # $0.04 input + $0.02 output + $0.02 searches
+    assert spent(setup) == pytest.approx(0.08)
+    go(live=True)
+    assert spent(setup) == pytest.approx(0.08 + 0.08 + 0.015)
 
 
-def test_good_draft_over_the_cap_is_still_posted(setup):
-    setup.use(reply(used=usage(output=30_000)))
-    m.run(live=True)
+def test_stops_only_when_budget_is_used_up(setup, monkeypatch):
+    monkeypatch.setenv("TWEET_MONTHLY_BUDGET", "5")
+    setup.spending.write_text(json.dumps({MONTH: 4.99}))
+    setup.use(reply())
+    go(live=True)
     assert len(setup.x.posts) == 1
+    setup.history.write_text("[]")
+    claude = setup.use(reply())
+    with pytest.raises(m.TweetError, match="budget is used up"):
+        go(live=True)
+    assert claude.calls == [] and len(setup.x.posts) == 1
+    monkeypatch.setenv("TWEET_MONTHLY_BUDGET", "6")
+    go(live=True)
+    assert len(setup.x.posts) == 2
+
+
+def test_new_month_starts_at_zero(setup):
+    setup.spending.write_text(json.dumps({"2020-01": 99}))
+    setup.use(reply())
+    go(live=True)
+    assert len(setup.x.posts) == 1
+
+
+def test_no_further_draft_once_budget_is_reached(setup, monkeypatch):
+    monkeypatch.setenv("TWEET_MONTHLY_BUDGET", "0.05")
+    claude = setup.use(reply({**GOOD, "tweet": "a" * 300}), reply())
+    with pytest.raises(m.TweetError, match="budget is used up"):
+        go(live=True)
+    assert len(claude.calls) == 1 and setup.x.posts == []
+
+
+def test_own_text_respects_budget(setup, monkeypatch):
+    monkeypatch.setenv("TWEET_MONTHLY_BUDGET", "0")
+    with pytest.raises(m.TweetError, match="budget is used up"):
+        m.run_own_text("hi", True, m.Budget(MONTH))
+    assert setup.x.posts == []
+
+
+def test_bad_budget_is_explained(setup, monkeypatch):
+    monkeypatch.setenv("TWEET_MONTHLY_BUDGET", "ten")
+    with pytest.raises(m.TweetError, match="must be a number"):
+        m.Budget(MONTH)
