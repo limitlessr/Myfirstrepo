@@ -15,21 +15,19 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import anthropic
-from requests_oauthlib import OAuth1Session
+
+from daily_tweet.x_client import TweetError, log_in, post_tweet
 
 HERE = Path(__file__).parent
 HISTORY_FILE = HERE / "history.json"
 STYLE_FILE = HERE / "style.md"
 
 MODEL = "claude-opus-5-6"
-POST_URL = "https://api.x.com/2/tweets"
 MAX_LENGTH = 280
 MAX_ATTEMPTS = 3
 MAX_RESUMES = 5
 RECENT = 30
 TOO_SIMILAR = 0.75
-
-X_KEYS = ("X_API_KEY", "X_API_SECRET", "X_ACCESS_TOKEN", "X_ACCESS_TOKEN_SECRET")
 
 # Monday first, matching datetime.weekday().
 THEMES = (
@@ -77,10 +75,6 @@ LINK = re.compile(
     r"https?://|www\.|\b[\w-]+\.(?:com|org|net|ai|io|dev|co|app|gg|xyz|ly|me|so|sh|tech)\b",
     re.IGNORECASE,
 )
-
-
-class TweetError(Exception):
-    """A failure to report without a traceback."""
 
 
 def tweet_length(text):
@@ -180,26 +174,6 @@ def write_tweet(client, history, now):
     raise TweetError(f"No usable draft after {MAX_ATTEMPTS} attempts. Nothing was posted.")
 
 
-def x_session():
-    missing = [key for key in X_KEYS if not os.environ.get(key)]
-    if missing:
-        raise TweetError(f"Missing X credentials: {', '.join(missing)}")
-    return OAuth1Session(*(os.environ[key] for key in X_KEYS))
-
-
-def post_tweet(session, text):
-    """Post once. Never retried: a timed-out request may still have posted."""
-    response = session.post(POST_URL, json={"text": text}, timeout=30)
-    if not response.ok:
-        hint = {
-            401: " Check the four X keys.",
-            402: " The X developer account may be out of credits.",
-            403: " Check the app has Read and write permission, then regenerate the access token.",
-        }.get(response.status_code, "")
-        raise TweetError(f"X refused the tweet ({response.status_code}).{hint}\n{response.text}")
-    return response.json()["data"]["id"]
-
-
 def report(message):
     print(message)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
@@ -217,8 +191,8 @@ def run(live):
         report("Already posted today, so nothing to do.")
         return
 
-    # Check the X keys before paying for a draft.
-    session = x_session() if live else None
+    # Check the X login before paying for a draft.
+    access_token = log_in() if live else None
     draft = write_tweet(anthropic.Anthropic(), history, now)
     details = f"{draft['tweet']}\n\nSource: {draft['source_url']}"
 
@@ -226,7 +200,7 @@ def run(live):
         report(f"DRAFT ONLY, not posted\n\n{details}")
         return
 
-    tweet_id = post_tweet(session, draft["tweet"])
+    tweet_id = post_tweet(access_token, draft["tweet"])
     history.append({"date": today, "id": tweet_id, **draft})
     HISTORY_FILE.write_text(
         json.dumps(history, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
@@ -241,7 +215,7 @@ def run_own_text(text, live):
     if not live:
         report(f"DRAFT ONLY, not posted\n\n{text}")
         return
-    tweet_id = post_tweet(x_session(), text)
+    tweet_id = post_tweet(log_in(), text)
     report(f"Posted: https://x.com/i/status/{tweet_id}\n\n{text}")
 
 

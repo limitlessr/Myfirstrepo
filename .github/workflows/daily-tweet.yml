@@ -17,7 +17,7 @@ on:
         default: ""
 
 permissions:
-  contents: write # saves the tweet history
+  contents: write # saves the tweet history and the encrypted X token
 
 concurrency:
   group: daily-tweet
@@ -40,10 +40,9 @@ jobs:
       - name: Write and post the tweet
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          X_API_KEY: ${{ secrets.X_API_KEY }}
-          X_API_SECRET: ${{ secrets.X_API_SECRET }}
-          X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
-          X_ACCESS_TOKEN_SECRET: ${{ secrets.X_ACCESS_TOKEN_SECRET }}
+          X_CLIENT_ID: ${{ secrets.X_CLIENT_ID }}
+          X_CLIENT_SECRET: ${{ secrets.X_CLIENT_SECRET }}
+          X_REFRESH_TOKEN: ${{ secrets.X_REFRESH_TOKEN }}
           LIVE: ${{ github.event_name == 'schedule' || inputs.live }}
           TEXT: ${{ inputs.text }}
         run: |
@@ -52,12 +51,15 @@ jobs:
           else
             python -m daily_tweet.main --text="$TEXT"
           fi
-      - name: Save the history
+      - name: Save the history and X token
+        # Even after a failure: X may already have replaced the old token.
+        if: always()
         run: |
-          if git diff --quiet -- daily_tweet/history.json; then exit 0; fi
+          git add daily_tweet
+          if git diff --cached --quiet; then exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Record daily tweet" -- daily_tweet/history.json
+          git commit -m "Save tweet history and X token"
           for i in 1 2 3; do
             git push && exit 0
             sleep 5

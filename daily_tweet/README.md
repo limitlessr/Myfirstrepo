@@ -5,8 +5,9 @@ it, and posts it to X. It runs from `.github/workflows/daily-tweet.yml`.
 
 ## Setup
 
-1. At developer.x.com, create an app with **Read and write** permission and
-   add credits. Set the permission *before* generating the access token.
+1. At developer.x.com, create an app with **Read and write** permission, as a
+   web app or bot, and add credits. Then generate **OAuth 2.0** tokens. They
+   must include the `tweet.write` and `offline.access` scopes.
 2. On X, turn on the **Automated** label for the account (Settings > Your
    account > Automation).
 3. In this repository, open Settings > Secrets and variables > Actions, and
@@ -15,8 +16,8 @@ it, and posts it to X. It runs from `.github/workflows/daily-tweet.yml`.
    | Secret | Where it comes from |
    |---|---|
    | `ANTHROPIC_API_KEY` | platform.claude.com |
-   | `X_API_KEY`, `X_API_SECRET` | X app, consumer keys |
-   | `X_ACCESS_TOKEN`, `X_ACCESS_TOKEN_SECRET` | X app, access token for the posting account |
+   | `X_CLIENT_ID`, `X_CLIENT_SECRET` | X app, OAuth 2.0 keys |
+   | `X_REFRESH_TOKEN` | X app, the refresh token shown with the OAuth 2.0 access token |
 
 4. The workflow file must be on the default branch: GitHub only runs schedules
    from there.
@@ -27,6 +28,16 @@ it, and posts it to X. It runs from `.github/workflows/daily-tweet.yml`.
    Daily posting starts. Any other value stops it.
 
 This repository is public, so drafts in the Actions logs are public too.
+
+## The X login
+
+An X access token lasts two hours, so each live run uses the refresh token to
+get a new one. X can replace the refresh token at the same time, so the latest
+one is saved in `token.enc`, encrypted with a key derived from
+`X_CLIENT_SECRET`. That secret must stay private.
+
+If the login stops working, generate new OAuth 2.0 tokens and update
+`X_REFRESH_TOKEN`. The bot then uses the new one.
 
 ## Changing it
 
