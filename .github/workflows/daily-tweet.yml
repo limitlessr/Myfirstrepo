@@ -2,9 +2,9 @@ name: Daily tweet
 
 on:
   schedule:
-    # 13:23 every day. Change the time or timezone here.
-    - cron: "23 13 * * *"
-      timezone: "UTC"
+    # 7:13 pm India time every day. Change the time or timezone here.
+    - cron: "13 19 * * *"
+      timezone: "Asia/Kolkata"
   workflow_dispatch:
     inputs:
       live:

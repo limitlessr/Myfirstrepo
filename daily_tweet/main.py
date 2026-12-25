@@ -31,13 +31,13 @@ TOO_SIMILAR = 0.75
 
 # Monday first, matching datetime.weekday().
 THEMES = (
-    "One piece of AI news from the last few days, and why it matters.",
-    "A practical tip for building or using AI agents.",
-    "A tool or open-source project for AI agents that is worth trying.",
-    "One AI or agent concept, explained simply.",
-    "A reasoned take or prediction about where AI agents are heading.",
+    "One piece of AI news from the last few days, and what it changes for developers.",
+    "A practical tip for building or using AI agents that someone can apply today.",
+    "A free or low-cost tool or open-source project for AI agents that is worth trying.",
+    "Two AI or agent options that people confuse, compared simply.",
+    "A clear opinion about AI agents, with the reason for it.",
     "A small AI agent project idea someone could build this weekend.",
-    "A specific, interesting question about AI agents for followers to answer.",
+    "A specific question about AI agents or tech careers that followers will want to answer.",
 )
 
 SYSTEM = """You write one tweet a day about AI and AI agents. It is posted automatically, \
