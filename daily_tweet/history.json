@@ -5,5 +5,12 @@
     "tweet": "Weekend agent idea: an open-source issue scout.\n\n1. Fetch \"good first issue\" tickets from GitHub\n2. Gemini 3.8 Flash ranks them by your skills\n3. Get a daily top 3\n\nIts API has a free tier. Skip private data, as Google uses it to improve products.",
     "topic": "Weekend project: open-source issue scout agent",
     "source_url": "https://ai.google.dev/gemini-api/docs/pricing"
+  },
+  {
+    "date": "2026-12-27",
+    "id": "2137256103368921415",
+    "tweet": "Only 6.6% of devs in Stack Overflow's 2026 survey trust AI output even for important work decisions.\n\n48% trust it when they can easily verify it.\n\nWhat's one task you'd never let an AI agent do without your approval?",
+    "topic": "Developer trust in AI agents and human approval",
+    "source_url": "https://stackoverflow.co/company/press/archive/stack-overflow-annual-developer-survey-ai-trust-conditional/"
   }
 ]
