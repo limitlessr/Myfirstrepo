@@ -12,5 +12,12 @@
     "tweet": "Only 6.6% of devs in Stack Overflow's 2026 survey trust AI output even for important work decisions.\n\n48% trust it when they can easily verify it.\n\nWhat's one task you'd never let an AI agent do without your approval?",
     "topic": "Developer trust in AI agents and human approval",
     "source_url": "https://stackoverflow.co/company/press/archive/stack-overflow-annual-developer-survey-ai-trust-conditional/"
+  },
+  {
+    "date": "2026-12-28",
+    "id": "2137692781850321311",
+    "tweet": "Claude Sonnet 5.6 is not a simple model ID swap.\n\n• Thinking can't be turned off\n• Thinking counts toward max_tokens\n• Default effort drops: high → medium\n\nSame token price as 5.5. Before switching, check tight token limits and set effort explicitly.",
+    "topic": "Claude Sonnet 5.6 API migration changes",
+    "source_url": "https://platform.claude.com/docs/en/models/sonnet-5-6/whats-new-sonnet-5-6"
   }
 ]
