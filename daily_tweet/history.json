@@ -19,5 +19,12 @@
     "tweet": "Claude Sonnet 5.6 is not a simple model ID swap.\n\n• Thinking can't be turned off\n• Thinking counts toward max_tokens\n• Default effort drops: high → medium\n\nSame token price as 5.5. Before switching, check tight token limits and set effort explicitly.",
     "topic": "Claude Sonnet 5.6 API migration changes",
     "source_url": "https://platform.claude.com/docs/en/models/sonnet-5-6/whats-new-sonnet-5-6"
+  },
+  {
+    "date": "2026-12-29",
+    "id": "2138016511440654457",
+    "tweet": "Your agent's error messages are prompts. Write them that way.\n\nBad: 400 Bad Request\nGood: Invalid date. Use YYYY-MM-DD, e.g. 2026-12-29\n\nSay what failed and how to fix it, so the model can correct its next call.\n\nFrom Anthropic's tool-writing guide.",
+    "topic": "Actionable error messages for agent tools",
+    "source_url": "https://www.anthropic.com/research/writing-tools-for-agents"
   }
 ]
