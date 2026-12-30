@@ -26,5 +26,12 @@
     "tweet": "Your agent's error messages are prompts. Write them that way.\n\nBad: 400 Bad Request\nGood: Invalid date. Use YYYY-MM-DD, e.g. 2026-12-29\n\nSay what failed and how to fix it, so the model can correct its next call.\n\nFrom Anthropic's tool-writing guide.",
     "topic": "Actionable error messages for agent tools",
     "source_url": "https://www.anthropic.com/research/writing-tools-for-agents"
+  },
+  {
+    "date": "2026-12-30",
+    "id": "2138419975471641080",
+    "tweet": "Test your MCP server before spending any LLM tokens.\n\nThe official MCP Inspector is a free, open-source tool to:\n• List your server's tools\n• Call them with your own inputs\n• Script checks for CI in CLI mode\n\nCatch tool bugs first. Then bring in the model.",
+    "topic": "MCP Inspector for testing MCP servers",
+    "source_url": "https://modelcontextprotocol.io/docs/2026-07-28/tools/inspector"
   }
 ]
