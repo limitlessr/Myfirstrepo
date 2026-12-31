@@ -33,5 +33,12 @@
     "tweet": "Test your MCP server before spending any LLM tokens.\n\nThe official MCP Inspector is a free, open-source tool to:\n• List your server's tools\n• Call them with your own inputs\n• Script checks for CI in CLI mode\n\nCatch tool bugs first. Then bring in the model.",
     "topic": "MCP Inspector for testing MCP servers",
     "source_url": "https://modelcontextprotocol.io/docs/2026-07-28/tools/inspector"
+  },
+  {
+    "date": "2026-12-31",
+    "id": "2138737385055596982",
+    "tweet": "MCP gives your agent access. A Skill teaches it how to use that access well.\n\n• MCP: connects to your database\n• Skill: explains your schema and query patterns\n\nAsk: does the agent need a new connection, or new instructions?\n\nSometimes it needs both.",
+    "topic": "MCP vs Agent Skills",
+    "source_url": "https://code.claude.com/docs/en/features-overview"
   }
 ]
