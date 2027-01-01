@@ -40,5 +40,12 @@
     "tweet": "MCP gives your agent access. A Skill teaches it how to use that access well.\n\n• MCP: connects to your database\n• Skill: explains your schema and query patterns\n\nAsk: does the agent need a new connection, or new instructions?\n\nSometimes it needs both.",
     "topic": "MCP vs Agent Skills",
     "source_url": "https://code.claude.com/docs/en/features-overview"
+  },
+  {
+    "date": "2027-01-01",
+    "id": "2139104415789539715",
+    "tweet": "My take: \"ignore bad instructions\" in a system prompt is not agent security.\n\nAn agent with all 3 can be tricked into leaking data:\n• private data\n• untrusted content\n• a way to send data out\n\nModels can obey text hidden in what they read. Remove one.",
+    "topic": "Lethal trifecta and AI agent security",
+    "source_url": "https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/"
   }
 ]
