@@ -47,5 +47,12 @@
     "tweet": "My take: \"ignore bad instructions\" in a system prompt is not agent security.\n\nAn agent with all 3 can be tricked into leaking data:\n• private data\n• untrusted content\n• a way to send data out\n\nModels can obey text hidden in what they read. Remove one.",
     "topic": "Lethal trifecta and AI agent security",
     "source_url": "https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/"
+  },
+  {
+    "date": "2027-01-02",
+    "id": "2139438290168168577",
+    "tweet": "Claude Opus 4.5 retires from Anthropic's API on 22 January.\n\nWeekend agent idea: a model retirement watcher.\n\n1. Scan your repo for model IDs\n2. Check official deprecation pages\n3. Open an issue with the deadline and suggested replacement",
+    "topic": "Weekend project: model retirement watcher agent",
+    "source_url": "https://platform.claude.com/docs/en/about-claude/model-deprecations"
   }
 ]
